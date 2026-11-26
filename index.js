@@ -8,9 +8,13 @@ try {
   puppeteer = require("puppeteer-core");
 } catch (e) {}
 
+let chromium;
+try {
+  chromium = require("@sparticuz/chromium");
+} catch (e) {}
+
 const app = express();
 const router = express.Router();
-const PORT = process.env.PORT || 3000;
 
 const handleRoute = (fn) => async (req, res, next) => {
   try {
@@ -20,58 +24,56 @@ const handleRoute = (fn) => async (req, res, next) => {
   }
 };
 
-function findChromePath() {
+async function getBrowserConfig() {
+  const isVercel = Boolean(process.env.VERCEL);
+
+  if (isVercel && chromium) {
+    return {
+      executablePath: await chromium.executablePath(),
+      headless: chromium.headless,
+      args: chromium.args,
+    };
+  }
+
+  let localPath = null;
   if (process.env.PUPPETEER_EXECUTABLE_PATH && fs.existsSync(process.env.PUPPETEER_EXECUTABLE_PATH)) {
-    return process.env.PUPPETEER_EXECUTABLE_PATH;
-  }
-
-  const platform = os.platform();
-  if (platform === "darwin") {
-    const p = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-    if (fs.existsSync(p)) return p;
-  } else if (platform === "win32") {
-    const paths = [
-      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-      process.env.LOCALAPPDATA + "\\Google\\Chrome\\Application\\chrome.exe",
-    ];
-    for (const p of paths) {
-      if (p && fs.existsSync(p)) return p;
+    localPath = process.env.PUPPETEER_EXECUTABLE_PATH;
+  } else {
+    const platform = os.platform();
+    if (platform === "darwin") {
+      const p = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+      if (fs.existsSync(p)) localPath = p;
+    } else if (platform === "win32") {
+      const paths = [
+        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+        process.env.LOCALAPPDATA + "\\Google\\Chrome\\Application\\chrome.exe",
+      ];
+      for (const p of paths) {
+        if (p && fs.existsSync(p)) {
+          localPath = p;
+          break;
+        }
+      }
+    } else if (platform === "linux") {
+      const paths = [
+        "/usr/bin/google-chrome",
+        "/usr/bin/chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+      ];
+      for (const p of paths) {
+        if (fs.existsSync(p)) {
+          localPath = p;
+          break;
+        }
+      }
     }
-  } else if (platform === "linux") {
-    const paths = [
-      "/usr/bin/google-chrome",
-      "/usr/bin/chrome",
-      "/usr/bin/chromium",
-      "/usr/bin/chromium-browser",
-    ];
-    for (const p of paths) {
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-
-async function fb(url) {
-  if (!puppeteer) {
-    return {
-      status: false,
-      message: "puppeteer-core is not installed. Install it with: npm install puppeteer-core",
-    };
   }
 
-  const chromePath = findChromePath();
-  if (!chromePath) {
-    return {
-      status: false,
-      message: "Google Chrome / Chromium was not found on your system.",
-    };
-  }
-
-  const browser = await puppeteer.launch({
-    executablePath: chromePath,
+  return {
+    executablePath: localPath,
     headless: true,
-    ignoreDefaultArgs: ["--enable-automation"],
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
@@ -81,6 +83,30 @@ async function fb(url) {
       "--single-process",
       "--disable-blink-features=AutomationControlled",
     ],
+  };
+}
+
+async function fb(url) {
+  if (!puppeteer) {
+    return {
+      status: false,
+      message: "puppeteer-core is not installed.",
+    };
+  }
+
+  const config = await getBrowserConfig();
+  if (!config.executablePath) {
+    return {
+      status: false,
+      message: "Chromium executable not found.",
+    };
+  }
+
+  const browser = await puppeteer.launch({
+    executablePath: config.executablePath,
+    headless: config.headless,
+    ignoreDefaultArgs: ["--enable-automation"],
+    args: config.args,
   });
 
   try {
@@ -205,25 +231,30 @@ async function fbb(url) {
 }
 
 router.get("/fb", handleRoute(async (req, res) => {
-    const url = req.query.url || req.query.link;
-    if (!url) return res.status(400).send({ status: false, result: "Please provide a valid Facebook URL !" });
+  const url = req.query.url || req.query.link;
+  if (!url) return res.status(400).send({ status: false, result: "Please provide a valid Facebook URL !" });
 
-    const data = await fb(url);
-    if (!data) return res.status(500).send({ status: false });
-    res.send({ status: true, result: data });
+  const data = await fb(url);
+  if (!data) return res.status(500).send({ status: false });
+  res.send({ status: true, result: data });
 }));
 
 router.get("/fbb", handleRoute(async (req, res) => {
-    const url = req.query.url || req.query.link;
-    if (!url) return res.status(400).send({ status: false, result: "Please provide a valid Facebook URL !" });
+  const url = req.query.url || req.query.link;
+  if (!url) return res.status(400).send({ status: false, result: "Please provide a valid Facebook URL !" });
 
-    const data = await fbb(url);
-    if (!data) return res.status(500).send({ status: false });
-    res.send({ status: true, result: data });
+  const data = await fbb(url);
+  if (!data) return res.status(500).send({ status: false });
+  res.send({ status: true, result: data });
 }));
 
 app.use("/", router);
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
