@@ -1,5 +1,5 @@
 {
-  "name": "fb-scraper",
+  "name": "fb-downloader-api",
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
@@ -7,7 +7,9 @@
   },
   "dependencies": {
     "cheerio": "^1.0.0",
-    "express": "^4.19.2",
-    "puppeteer-core": "^22.15.0"
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
