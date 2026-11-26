@@ -1,5 +1,6 @@
 const express = require("express");
 const cheerio = require("cheerio");
+const fetch = require("node-fetch");
 
 const app = express();
 
@@ -49,6 +50,7 @@ app.get("/fb", async (req, res) => {
 
   const data = await fb(url);
   if (!data.success) return res.status(500).json({ status: false, error: data.error });
+
   res.json({ status: true, result: data.result });
 });
 
