@@ -1,6 +1,6 @@
 const express = require("express");
 const cheerio = require("cheerio");
-const fetch = require("node-fetch");
+const axios = require("axios");
 
 const app = express();
 
@@ -11,8 +11,7 @@ async function fb(url) {
   params.append('URLz', url);
 
   try {
-    const response = await fetch('https://fdown.net/download.php', {
-      method: 'POST',
+    const response = await axios.post('https://fdown.net/download.php', params.toString(), {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': 'Mozilla/5.0 (Linux; Android 14)',
@@ -20,13 +19,10 @@ async function fb(url) {
         'Origin': 'https://fdown.net',
         'Referer': 'https://fdown.net/index.php?error=no_url',
         'Cookie': '_ga=GA1.1.953966476.1772805374; cf_clearance=tDa69_Ibbf5rk3HF0bc1q5mlw63yd2u2cn0hs6jnzf2gljhr486u3dkgm2y-1772805377-1.2.1.1-4PEOGhu8weyI0ViTWrrbc1q5mlw63yd2u2cn0hs6jnzf2gljhr486u3dkgm2yl6JPoE_m._iEp6X95HSq0Pbc1q5mlw63yd2u2cn0hs6jnzf2gljhr486u3dkgm2yaGG25nUqwad4POrGLd5TxXNPxCbKkpVgKs3I0uNwP_GJcDbc1q5mlw63yd2u2cn0hs6jnzf2gljhr486u3dkgm2y.0TY4Fqmr_Jbc1q5mlw63yd2u2cn0hs6jnzf2gljhr486u3dkgm2y; __gads=ID=0c703c077a52bdb4:T=1772805378:RT=1772805378:S=ALNI_Mbp_yo2StL3p9NcRKBINC7cpTLRIA; __gpi=UID=00001215a1295274:T=1772805378:RT=1772805378:S=ALNI_MY_Hizguetp-vDq4FGpBPdI9_WrSQ; __eoi=ID=a68cc9d0c8d00d6b:T=1772805378:RT=1772805378:S=AA-Afjb60t7nn9hpt1a4caDlTVHo; FCCDCF=%5Bnull%2Cnull%2Cnull%2Cnull%2Cnull%2Cnull%2C%5B%5B32%2C%22%5B%5C%223672bf2c-646c-4f74-a384-1c7b29f99957%5C%22%2C%5B1772805377%2C558000000%5D%5D%22%5D%5D%5D; FCNEC=%5B%5B%22AKsRol9igwIsGiKYbc1q5mlw63yd2u2cn0hs6jnzf2gljhr486u3dkgm2y-0LCAamQz015fAy00RHuFN7PGCg5LfR5ODJhjb8wPlYrYoqKOultOvbGiu4mya_TzENGd1WIWIzC5hQp7Ipky-N8g6DMyy-zrGmJjF-a8D-nCPJyg%3D%3D%22%5D%5D; _ga_82ERN9JZD3=GS2.1.s1772805373$o1$g1$t1772805436$j60$l0$h0'
-      },
-      body: params.toString()
+      }
     });
 
-    if (!response.ok) throw new Error('HTTP Error! Status: ' + response.status);
-
-    const html = await response.text();
+    const html = response.data;
     const $ = cheerio.load(html);
     const title = $('div.lib-row.lib-header').text().trim();
     const desc = $('div.lib-row.lib-desc:nth-child(2)').text().replace('Description:', '').trim();
