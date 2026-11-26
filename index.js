@@ -1,132 +1,10 @@
 const express = require("express");
 const cheerio = require("cheerio");
-const fs = require("fs");
-const os = require("os");
-
-let puppeteer;
-try {
-  puppeteer = require("puppeteer-core");
-} catch (e) {
-  
-}
 
 const app = express();
-const router = express.Router();
-
-function findChromePath() {
-  const platform = os.platform();
-  if (platform === "darwin") {
-    const p = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-    if (fs.existsSync(p)) return p;
-  } else if (platform === "win32") {
-    const paths = [
-      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-      process.env.LOCALAPPDATA + "\\Google\\Chrome\\Application\\chrome.exe",
-    ];
-    for (const p of paths) {
-      if (p && fs.existsSync(p)) return p;
-    }
-  } else if (platform === "linux") {
-    const paths = ["/usr/bin/google-chrome", "/usr/bin/chrome"];
-    for (const p of paths) {
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
 
 async function fb(url) {
-  if (!puppeteer) {
-    return {
-      status: false,
-      message:
-        "puppeteer-core is not installed. Install it with: npm install puppeteer-core",
-    };
-  }
-
-  const chromePath = findChromePath();
-  if (!chromePath) {
-    return {
-      status: false,
-      message:
-        "Google Chrome was not found on your system. Please install Google Chrome to run this scraper.",
-    };
-  }
-
-  const browser = await puppeteer.launch({
-    executablePath: chromePath,
-    headless: false,
-    ignoreDefaultArgs: ["--enable-automation"],
-    args: ["--disable-blink-features=AutomationControlled"],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 800 });
-    await page.setUserAgent(
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    );
-
-    await page.goto("https://fdown.net/", { waitUntil: "networkidle2" });
-    await page.waitForSelector('input[name="URLz"]', { timeout: 15000 });
-    await page.type('input[name="URLz"]', url);
-    await page.click('button[type="submit"]');
-    await page.waitForSelector("#sdlink, .alert-danger", { timeout: 30000 });
-
-    const results = await page.evaluate(() => {
-      const errorEl = document.querySelector(".alert-danger");
-      if (errorEl) {
-        return { error: errorEl.innerText.trim() };
-      }
-
-      const titleEl = document.querySelector(".lib-text");
-      const title = titleEl ? titleEl.innerText.trim() : "Facebook Video";
-
-      const sdLinkEl = document.getElementById("sdlink");
-      const hdLinkEl = document.getElementById("hdlink");
-
-      const downloads = [];
-      if (sdLinkEl) {
-        downloads.push({
-          quality: "Normal (SD)",
-          url: sdLinkEl.getAttribute("href"),
-        });
-      }
-      if (hdLinkEl) {
-        downloads.push({ quality: "HD", url: hdLinkEl.getAttribute("href") });
-      }
-
-      return { title, downloads };
-    });
-
-    if (results.error) {
-      throw new Error(results.error);
-    }
-
-    if (!results.downloads || results.downloads.length === 0) {
-      throw new Error("Could not extract any download links from the page.");
-    }
-
-    return {
-      status: true,
-      result: results,
-    };
-  } catch (error) {
-    return {
-      status: false,
-      message: error.message,
-    };
-  } finally {
-    await browser.close();
-  }
-}
-
-
-async function fbb(url) {
-  if (!url) {
-    throw new Error('URL is required');
-  }
+  if (!url) throw new Error('URL is required');
 
   const params = new URLSearchParams();
   params.append('URLz', url);
@@ -145,9 +23,7 @@ async function fbb(url) {
       body: params.toString()
     });
 
-    if (!response.ok) {
-      throw new Error('HTTP Error! Status: ' + response.status);
-    }
+    if (!response.ok) throw new Error('HTTP Error! Status: ' + response.status);
 
     const html = await response.text();
     const $ = cheerio.load(html);
@@ -158,62 +34,25 @@ async function fbb(url) {
     const sd = $('#sdlink').attr('href') || null;
     const hd = $('#hdlink').attr('href') || null;
 
-    if (!sd && !hd) {
-      throw new Error('Invalid Facebook URL ❗');
-    }
+    if (!sd && !hd) throw new Error('Invalid Facebook URL ❗');
 
-    return {
-      success: true,
-      code: response.status,
-      result: {
-        title,
-        desc,
-        duration,
-        image,
-        sd,
-        hd
-      }
-    };
+    return { success: true, code: response.status, result: { title, desc, duration, image, sd, hd } };
   } catch (error) {
-    console.error('Error fetching the Facebook video:', error.message);
-    return {
-      success: false,
-      error: error.message
-    };
+    console.error('Error:', error.message);
+    return { success: false, error: error.message };
   }
 }
 
-const handleRoute = (fn) => async (req, res, next) => {
-  try {
-    await fn(req, res, next);
-  } catch (err) {
-    res.status(500).send({ status: false, message: err.message });
-  }
-};
+app.get("/fb", async (req, res) => {
+  const url = req.query.url || req.query.link;
+  if (!url) return res.status(400).json({ status: false, result: 'Please provide a valid Facebook URL!' });
 
-router.get("/fb", handleRoute(async (req, res) => {
-    const url = req.query.url || req.query.link;
-    if (!url) return res.status(400).send({ status: false,  result: 'Please provide a valid Facebook URL !' });
-
-    const data = await fb(url);
-    if (!data) return res.status(500).send({ status: false  });
-    res.send({ status: true,  result: data });
-}));
-
-router.get("/fbb", handleRoute(async (req, res) => {
-    const url = req.query.url || req.query.link;
-    if (!url) return res.status(400).send({ status: false,  result: 'Please provide a valid Facebook URL !' });
-
-    const data = await fbb(url);
-    if (!data) return res.status(500).send({ status: false });
-    res.send({ status: true,  result: data });
-}));
-
-app.use("/", router);
+  const data = await fb(url);
+  if (!data.success) return res.status(500).json({ status: false, error: data.error });
+  res.json({ status: true, result: data.result });
+});
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Server running on port ${PORT}`);
-});
+app.listen(PORT, "0.0.0.0", () => console.log(`Server running on port ${PORT}`));
 
 module.exports = app;
